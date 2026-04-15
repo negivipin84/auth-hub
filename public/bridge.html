@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Auth Hub Bridge</title>
+</head>
+<body>
+  <script>
+    (function () {
+      const TOKEN_KEY = 'session_token';
+
+      function storageAvailable() {
+        try {
+          const k = '__hub_health__';
+          localStorage.setItem(k, '1');
+          localStorage.removeItem(k);
+          return true;
+        } catch {
+          return false;
+        }
+      }
+
+      function isAllowedOrigin(origin, allowedOrigins) {
+        if (!Array.isArray(allowedOrigins) || !allowedOrigins.length) return false;
+        return allowedOrigins.includes(origin);
+      }
+
+      window.addEventListener('message', (event) => {
+        const data = event.data || {};
+        if (data.type !== 'AUTH_HUB_REQUEST') return;
+
+        const reqId = data.reqId || null;
+        const allowedOrigins = Array.isArray(data.allowedOrigins) ? data.allowedOrigins : [];
+        if (!isAllowedOrigin(event.origin, allowedOrigins)) {
+          event.source?.postMessage({ reqId, ok: false, error: 'origin_not_allowed' }, event.origin);
+          return;
+        }
+
+        const blocked = !storageAvailable();
+        const action = data.action;
+        const payload = data.payload || {};
+
+        try {
+          if (action === 'health') {
+            event.source?.postMessage({ reqId, ok: true, storageBlocked: blocked }, event.origin);
+            return;
+          }
+          if (blocked) {
+            event.source?.postMessage({ reqId, ok: false, storageBlocked: true, error: 'storage_blocked' }, event.origin);
+            return;
+          }
+
+          if (action === 'save') {
+            const token = typeof payload.token === 'string' ? payload.token.trim() : '';
+            if (!token) {
+              event.source?.postMessage({ reqId, ok: false, error: 'missing_token' }, event.origin);
+              return;
+            }
+            localStorage.setItem(TOKEN_KEY, token);
+            event.source?.postMessage({ reqId, ok: true }, event.origin);
+            return;
+          }
+
+          if (action === 'get') {
+            const token = localStorage.getItem(TOKEN_KEY);
+            event.source?.postMessage({ reqId, ok: true, token: token || null }, event.origin);
+            return;
+          }
+
+          if (action === 'delete') {
+            localStorage.removeItem(TOKEN_KEY);
+            event.source?.postMessage({ reqId, ok: true }, event.origin);
+            return;
+          }
+
+          event.source?.postMessage({ reqId, ok: false, error: 'unknown_action' }, event.origin);
+        } catch {
+          event.source?.postMessage({ reqId, ok: false, error: 'bridge_error' }, event.origin);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

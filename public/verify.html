@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SSO Verify</title>
+</head>
+<body>
+  <p>Verifying SSO session...</p>
+  <script>
+    (function () {
+      const TOKEN_KEY = 'session_token';
+      const url = new URL(window.location.href);
+      const returnTo = url.searchParams.get('returnTo');
+      const incomingToken = url.searchParams.get('token');
+
+      if (!returnTo) {
+        document.body.textContent = 'Missing returnTo';
+        return;
+      }
+
+      let storageBlocked = false;
+      let token = null;
+      try {
+        if (incomingToken) {
+          localStorage.setItem(TOKEN_KEY, incomingToken);
+        }
+        token = localStorage.getItem(TOKEN_KEY);
+      } catch {
+        storageBlocked = true;
+      }
+
+      const next = new URL(returnTo);
+      if (token) next.searchParams.set('sso_token', token);
+      if (storageBlocked) next.searchParams.set('sso_storage_blocked', '1');
+      window.location.replace(next.toString());
+    })();
+  </script>
+</body>
+</html>
